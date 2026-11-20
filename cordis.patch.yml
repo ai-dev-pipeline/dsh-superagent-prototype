@@ -119,9 +119,9 @@
               fetch: false
               searchTimeoutMs: 60000
     # The agent preset of the main Session (ROUTER_PRESET in src/app/sessions.ts). The worker's 5-second shell and job waits, so a command or a wait does not hold back the next candidates, and
-    # only what the main Session uses: no subagents, web, file search or writes, todo list, questions to a person, presenting,
-    # plan mode, plugin manager, scheduling, goals or workflows. No persona: the main Session's prompt is complete, so it has
-    # no other section.
+    # only what the main Session uses: subagents for what routing cannot answer, but no web, file search or writes, todo list,
+    # questions to a person, presenting, plan mode, plugin manager, scheduling, goals or workflows. No persona: the main
+    # Session's prompt is complete, so it has no other section.
     - id: dsh-superagent-router-preset
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -191,3 +191,23 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
+
+          # Delegation for what routing cannot answer: a subagent runs under the `standard` preset, which can search the web,
+          # read files and run commands, and the main Session relays its answer. The child may not delegate again: the host's
+          # subagent.maxDepth of 1 leaves no level below it.
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent-list-agents
+                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  agentPreset: standard

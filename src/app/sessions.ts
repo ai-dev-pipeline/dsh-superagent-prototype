@@ -260,7 +260,12 @@ export class Sessions {
     const register = this.registerTool(agent, binding)
     for (const tool of host.tools(agent, ticket)) register(tool.name, tool.description, tool.schema, tool.execute)
     if (master) {
-      binding.disposers.push(agent.ctx.tools.restrict({ allow: ['skill', 'bash', 'read', 'read_image', 'job_output', 'job_list', 'job_kill'] }),
+      // The main Session delegates what routing cannot answer to a subagent, so it keeps the delegation tools its preset mounts.
+      // Only the tools the preset really provides are named: a restriction may not name a tool the agent does not inherit.
+      const parent = scopeParentOf(agent)
+      const delegation = ['subagent', 'send_message', 'interrupt_agent', 'list_agents'].filter(name => agent.ctx.tools.get(name, parent))
+      binding.disposers.push(agent.ctx.tools.restrict({ allow: ['skill', 'bash', 'read', 'read_image', 'job_output', 'job_list', 'job_kill',
+        ...delegation] }),
         agent.ctx.tools.guard(execution => noWait(execution, () => this.routed(agent))))
     } else {
       // An Executor Session keeps the profile's work tools it has, which DSH requires to be known; its own tools are not masked.

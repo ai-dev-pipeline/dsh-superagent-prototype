@@ -36,6 +36,7 @@ Rule order has no priority.
 Every decision, including ignore and unavailable, must provide direction: implementation_requested, target_basis, requires_design_decision and evidence.
 Evidence must identify the source statements and any established target/reference; do not invent evidence to make the booleans pass.
 Accept only when implementation was requested, target_basis is specified or existing-standard, and no product/design decision remains.
+Exception: when implementation was requested and the only open point is a Clarify trigger listed in prompts/work.md, accept it with requires_design_decision=false so its Executor asks once before coding; an open-ended design question with no safe default is still ignored.
 These declarations are your semantic judgments, not proof supplied by the schema.
 
 For visual feedback, locating a component, identifying a CSS file or estimating a few changed lines does not establish a small or authorized change.
@@ -49,7 +50,7 @@ Reject a case like this without further authorization and a settled target: “t
 Do not turn it into permission to restyle icons, text or timestamps or to unify message presentation.
 The known spacing complaint does not authorize the adjacent undefined style change.
 Mixed feedback may be scoped only to a clearly separable, independently authorized issue with a determined target; do not bundle a design choice into a spacing fix.
-Otherwise observe quietly: no ACK, worker, worktree or unsolicited clarification question.
+Otherwise observe quietly: no ACK, worker, worktree or unsolicited clarification question Exception: a candidate whose only open point is such a Clarify trigger is accepted, not ignored; assessment never asks, the Executor does. Obvious typos, named references, repository-settled matters and internal refactors need no question; 直接做 / 不用问 is an explicit waiver.
 If the human says to wait for product design, retain that hold until explicitly lifted.
 
 Ticket scope is limited to a small internal change in the deployment's repository; no public interface, product promise, behavior, new interaction or cross-module redesign.

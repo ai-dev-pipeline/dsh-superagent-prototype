@@ -2,6 +2,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+// The local task API registers anonymous routes; the running web server honors `auth`, which the pinned types predate.
+declare module '@deepseek-ai/dsh-host-webserver' { interface WebRoute { auth?: 'anonymous' | 'required' | 'deny' } }
 import { z } from 'zod'
 import { THREAD_FILTERS, TICKET_FILTERS, type Api, type ApiResponse, type RouteParams } from './api.ts'
 import { sourceSkills } from './context.ts'
@@ -237,22 +239,27 @@ function match(table: Routes, method: string, segments: string[]) {
 export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
   if (ctx.webServer.host !== '127.0.0.1') throw new Error('Orchestrator management requires a loopback Web server')
   const table = routes(runtime)
+  const serve = (token: boolean) => async (req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (!url.pathname.startsWith('/orchestrator/api/')) { res.writeHead(404); res.end(); return }
+    if (!sameOrigin(req, ctx.webServer.port)) { json(res, 403, { error: 'Same-origin management request required' }); return }
+    // The local task API authenticates scripts with the state directory's token instead of the panel's same-origin trust.
+    if (token && !tokenAuthorized(runtime.machine.stateDir, req.headers.authorization)) {
+      json(res, 401, { error: 'The local task API needs the Bearer token that the state directory\'s api-token file holds' }); return
+    }
+    try {
+      await runtime.ready
+      const route = match(table, req.method ?? 'GET', url.pathname.slice('/orchestrator/api/'.length).split('/'))
+      if (!route) throw new RouteError(404, 'Unknown operation')
+      const query = Object.fromEntries(url.searchParams)
+      json(res, 200, await route.run({ params: route.params as never, query, body: maxBytes => readBody(req, maxBytes) }))
+    } catch (error) { json(res, ...failure(error)) }
+  }
   const disposers = [
-    ctx.webServer.register({ kind: 'prefix', path: '/orchestrator', handler: async (req, res) => {
-      const url = new URL(req.url ?? '/', 'http://localhost')
-      if (!url.pathname.startsWith('/orchestrator/api/')) { res.writeHead(404); res.end(); return }
-      if (!sameOrigin(req, ctx.webServer.port)) { json(res, 403, { error: 'Same-origin management request required' }); return }
-      // The local task API authenticates scripts with the state directory's token instead of the panel's same-origin trust.
-      if (url.pathname.startsWith('/orchestrator/api/submit') && !tokenAuthorized(runtime.machine.stateDir, req.headers.authorization)) {
-        json(res, 401, { error: 'The local task API needs the Bearer token that the state directory\'s api-token file holds' }); return
-      }
-      try {
-        await runtime.ready
-        const route = match(table, req.method ?? 'GET', url.pathname.slice('/orchestrator/api/'.length).split('/'))
-        if (!route) throw new RouteError(404, 'Unknown operation')
-        const query = Object.fromEntries(url.searchParams)
-        json(res, 200, await route.run({ params: route.params as never, query, body: maxBytes => readBody(req, maxBytes) }))
-      } catch (error) { json(res, ...failure(error)) }
-    } })]
+    // The submit routes are anonymous at the web layer because the Bearer token is their credential; the loopback and
+    // same-origin fence still runs above, and the longer prefix wins over the panel's registration.
+    ctx.webServer.register({ kind: 'prefix', path: '/orchestrator/api/submit', auth: 'anonymous', handler: serve(true) }),
+    ctx.webServer.register({ kind: 'prefix', path: '/orchestrator', handler: serve(false) }),
+  ]
   return () => { for (const dispose of disposers) dispose() }
 }

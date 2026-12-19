@@ -166,6 +166,24 @@ API saves have the panel's permissions. They can change execution environment an
 
 Agents may rely on these routes and fields. The other routes in `src/app/api.ts` serve the panel and change with it.
 
+### Local task API
+
+Local scripts submit tasks with two routes that authenticate a caller with a token instead of the panel's same-origin trust: `POST submit` records a task as a Trigger of the `local` Source, and `GET submit/<trigger id>` reads its result. The token lives in `<stateDir>/api-token`, which dsh-superagent creates on first use (mode 0600); send it as `Authorization: Bearer <token>`, alongside the same-origin headers above. Submissions enter the Policy's Eval like any other request: a new task starts on its own Thread, and a task whose body names a ticket's `session_id` (`worker-<ticket id>`, or the bare ticket id) continues that ticket's conversation, reaching its live worker or resuming an ended one without a new Eval. The first submission adds the caller `local-script` to the local Source's Policy allowed list; the list lives in the panel's Policy settings.
+
+`POST submit` takes `{"text": …}` (required), `id`, the caller's idempotency key (the same key and text record once), and `session_id`. It answers `trigger_id`, `thread`, `received` (`stored`, `duplicate` or `filtered`), and `ticket_id` with `session_id` when a Decision or continuation already names one. `GET submit/<trigger id>` takes `wait`, up to 60, seconds to poll for a settled result: one whose Decision took no ticket, or whose ticket ended or last reported `ready`, `waiting`, `blocked`, `failed` or `dropped`. The answer carries the Decision, the ticket's `stage`, `session_id`, latest `report`, and `settled`.
+
+```sh
+api=http://127.0.0.1:3082/orchestrator/api
+token=$(cat "$HOME/.dsh/state/superagent/api-token")   # the configured stateDir
+curl -s -H 'x-orchestrator-request: 1' -H "authorization: Bearer $token" $api/submit \
+  -d '{"text": "Run pnpm test and fix the failures", "id": "job-41"}'
+curl -s -H 'x-orchestrator-request: 1' -H "authorization: Bearer $token" "$api/submit/<trigger id>?wait=30"
+curl -s -H 'x-orchestrator-request: 1' -H "authorization: Bearer $token" $api/submit \
+  -d '{"text": "Also fix the flaky export test", "session_id": "worker-<ticket id>"}'
+```
+
+
+
 | Request | Answer |
 | --- | --- |
 | `GET state` | What every page reads: `setup`, with `problem` and `feishuProblem`, each `null` or a setup problem with `place`, `code`, `values` and `detail`, and `accounts` once setup resolved them; `health`, an entry per part, below, with `state` (`starting`, `ready`, `paused` or `error`), `detail` and `at`; `load`, the Executor Sessions `running`, the Tickets `queued` and `maxWorkers`; `paused`; and `masterId` |
@@ -177,6 +195,8 @@ Agents may rely on these routes and fields. The other routes in `src/app/api.ts`
 | `POST policy-sync/<source id>` | Syncs that Source's allowed list now: `policy`, the Source's part as saved |
 | `GET prompts`, `PUT prompts` with `{"config", "baseRevision"}` | Reads the prompt configuration: `current`, with its `revision` and `config`, `defaults`, `sections`, the team sections in the order Sessions read them, `skillName`, the pattern of a team skill's name, `builtin`, the names a team skill cannot take, and `skillPrefix`, which Sessions load a skill's name under. Or saves it: the new `revision` |
 | `POST tickets/<id>/retry`, `POST tickets/<id>/stop` | Retries or stops a Ticket, as the panel does |
+| `POST submit` with `{"text": …, "id": …, "session_id": …}` | Local scripts' task submission (above): `trigger_id`, `thread`, `received`, and `ticket_id` with `session_id` when known |
+| `GET submit/<trigger id>` with `wait`, 0–60 | A submitted task's result: `received`, `evaluating`, its `decision`, its ticket's `stage`, `session_id`, `report`, `ended`, and `settled` |
 
 Health entries are grouped by responsibility:
 

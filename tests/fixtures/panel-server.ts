@@ -397,6 +397,9 @@ const ROUTES: { [K in keyof Api]: Route<K> } = {
       skills: Object.fromEntries(skills),
       orchestrator: composePrompt(body, 'orchestrator'), worker: composePrompt(body, 'worker'), scope: '' }
   } },
+  // The local task API serves scripts, not the panel; the fixture refuses both routes.
+  'POST submit': { body: true, answer: () => refuse(404, 'Unknown operation') },
+  'GET submit/:trigger': { answer: () => refuse(404, 'Unknown operation') },
 }
 
 function match(method: string, segments: string[]) {

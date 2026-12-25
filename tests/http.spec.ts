@@ -80,8 +80,17 @@ it('answers only a same-origin request from the panel on the loopback address', 
   expect(() => serve({}, '0.0.0.0')).toThrow('Orchestrator management requires a loopback Web server')
 })
 
-it('answers a prompt save that lost a race with 409, and a settings body over 128 KiB with 400', async () => {
-  const saves: unknown[] = []
+it('registers the local task API anonymously at the web layer and the panel routes as before', () => {
+  const registered: { path: string; auth?: string }[] = []
+  const ctx = { webServer: { host: '127.0.0.1', port: 3082, register: (route: { kind: string; path: string; auth?: string }) => {
+    registered.push({ path: route.path, auth: route.auth }); return () => {}
+  } } }
+  registerHttp(ctx as never, { ready: Promise.resolve() } as unknown as HttpHost)
+  expect(registered).toEqual([expect.objectContaining({ path: '/orchestrator/api/submit', auth: 'anonymous' }),
+    expect.objectContaining({ path: '/orchestrator', auth: undefined })])
+})
+
+it('answers a prompt save that lost a race with 409, and a settings body over 128 KiB with 400', async () => {  const saves: unknown[] = []
   const call = serve({
     machine: { promptMaxChars: { get: () => 100_000 } },
     store: { atomic: (work: () => unknown) => work(), blockRevision: () => 0 },
